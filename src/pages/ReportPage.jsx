@@ -1,88 +1,132 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import axios from "axios";
-import io from "socket.io-client";
-import "./ReportPage.css";
+// src/components/ReportPanel.jsx
+import React from "react";
+import MapMini from "../components/MapMini.jsx";
 
-const socket = io("http://localhost:5000");
-
-function ReportPage() {
-  const [text, setText] = useState("");
-  const [location, setLocation] = useState(null);
-  const navigate = useNavigate();
-
-  function handleVoiceInput() {
-    const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
-    recognition.lang = "en-US";
-    recognition.start();
-    recognition.onresult = (event) => setText(event.results[0][0].transcript);
-  }
-
-  async function handleSend(e) {
-    e.preventDefault();
-
-    if (!text.trim()) {
-      alert("Please enter or say something!");
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const coords = { lat: position.coords.latitude, lng: position.coords.longitude };
-        setLocation(coords);
-
-        try {
-          const response = await axios.post("http://localhost:5000/api/report", {
-            text,
-            location: coords,
-            type: "Pending",
-          });
-
-          const reportData = {
-            text,
-            location: coords,
-            caseId: response.data.caseId || "CASE123",
-          };
-
-          socket.emit("newReport", reportData);
-
-          navigate("/confirmation", { state: { report: reportData } });
-        } catch (err) {
-          console.error(err);
-          alert("Failed to send report!");
-        }
-      },
-      () => alert("Could not get location.")
-    );
-  }
+/**
+ * Props:
+ * - lowBandwidth, setLowBandwidth
+ * - text, setText
+ * - recording, startRecording, stopRecording
+ * - handleBrowserSTT
+ * - sendTextReport, sendVoiceReport
+ * - audioBlob
+ * - uiHint
+ * - isOffline
+ * - coords: { lat: number, lng: number } | null
+ */
+export default function ReportPanel(props) {
+  const {
+    lowBandwidth, setLowBandwidth,
+    text, setText,
+    recording, startRecording, stopRecording,
+    handleBrowserSTT,
+    sendTextReport, sendVoiceReport,
+    audioBlob,
+    uiHint,
+    isOffline,
+    coords
+  } = props;
 
   return (
-    <div className="report-container">
-      <h2>🚨 Report Emergency</h2>
-      <form onSubmit={handleSend} className="report-form">
-        <textarea
-          rows={4}
-          placeholder="Describe your emergency..."
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          className="custom-textarea"
+    <div className="report-panel">
+      {/* Toggle */}
+      <label className="lbw-toggle">
+        <input
+          type="checkbox"
+          checked={lowBandwidth}
+          onChange={(e) => setLowBandwidth(e.target.checked)}
         />
-        <div className="button-group">
-          <button type="button" className="custom-btn voice-btn" onClick={handleVoiceInput}>
-            🎙 Voice Input
-          </button>
-          <button type="submit" className="custom-btn send-btn">
-            📤 Send
-          </button>
+        <span>Low-bandwidth mode</span>
+      </label>
+
+      {/* Map + Message */}
+      <div className="map-and-message">
+        {/* Message + controls */}
+        <div className="message-side">
+          <textarea
+            rows={4}
+            placeholder="Describe your emergency in your language…"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className="custom-textarea"
+          />
+
+          <div className="button-group">
+            <button
+              type="button"
+              className="custom-btn voice-btn"
+              onClick={handleBrowserSTT}
+            >
+              🎙 Speak (Browser STT)
+            </button>
+
+            {recording ? (
+              <button
+                type="button"
+                className="custom-btn stop-btn"
+                onClick={stopRecording}
+              >
+                ⏹ Stop Recording
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="custom-btn record-btn"
+                onClick={startRecording}
+              >
+                ⏺ Record Voice
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="custom-btn send-btn"
+              onClick={sendTextReport}
+              disabled={!text?.trim()}
+            >
+              📤 Send Text
+            </button>
+
+            <button
+              type="button"
+              className="custom-btn send-btn"
+              onClick={sendVoiceReport}
+              disabled={!audioBlob}
+            >
+              📤 Send Voice
+            </button>
+          </div>
+
+          {uiHint && <p className="hint">{uiHint}</p>}
+          {isOffline && (
+            <p className="offline-banner">
+              📴 Offline: reports will auto-send when online.
+            </p>
+          )}
         </div>
-      </form>
-      {location && (
-        <p className="location-text">
-          📍 Location: {location.lat.toFixed(4)}, {location.lng.toFixed(4)}
-        </p>
-      )}
+
+        {/* Mini Map */}
+        <div className="mini-map-panel">
+          <p><strong>📍 Location</strong></p>
+          <MapMini lat={coords?.lat} lng={coords?.lng} />
+          {coords && (
+            <p className="location-text">
+              {coords.lat?.toFixed(4)}, {coords.lng?.toFixed(4)}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Demo note */}
+      <div className="demo-note">
+        <details>
+          <summary>🎭 Demo options (for judges)</summary>
+          <ul>
+            <li>Simulate WhatsApp/SMS intake from backend → should appear in Dashboard flow.</li>
+            <li>Toggle Low-bandwidth and go offline (DevTools) to show offline queue + later flush.</li>
+          </ul>
+        </details>
+      </div>
     </div>
   );
 }
-
-export default ReportPage;
